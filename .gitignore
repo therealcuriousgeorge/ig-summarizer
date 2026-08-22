@@ -9,6 +9,15 @@ ig-summarizer-downloads/
 *.description
 *.info.json
 
+# Personal Instagram export data and generated catalog (contains your
+# saved captions, collections, and browsing history — do not commit)
+raw_exports/
+catalog/
+cache/
+logs/
+cooking_reels_summary.csv
+cooking_reels_summary.md
+
 # Python
 __pycache__/
 *.py[cod]

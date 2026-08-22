@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.venkat.ig-summarizer.watch-downloads</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Library/Frameworks/Python.framework/Versions/3.14/bin/python3</string>
+        <string>/Users/realvenkat/Documents/Code/Warp/ig-summarizer/process_export.py</string>
+        <string>--watch</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/realvenkat/Documents/Code/Warp/ig-summarizer</string>
+
+    <!-- Fires whenever anything in ~/Downloads changes. process_export.py
+         --watch is idempotent: it only ingests zips not already recorded
+         in catalog/processed_exports.txt, so frequent/noisy triggers are
+         harmless (they just no-op quickly). -->
+    <key>WatchPaths</key>
+    <array>
+        <string>/Users/realvenkat/Downloads</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/realvenkat/Documents/Code/Warp/ig-summarizer/logs/watch-downloads.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/realvenkat/Documents/Code/Warp/ig-summarizer/logs/watch-downloads.err.log</string>
+</dict>
+</plist>

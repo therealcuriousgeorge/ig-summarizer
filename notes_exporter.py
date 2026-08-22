@@ -9,9 +9,12 @@ Two export modes:
   individual — one note per video
 """
 
+import html
 import subprocess
+import tempfile
 import urllib.parse
 from datetime import datetime
+from pathlib import Path
 from typing import List
 
 
@@ -143,3 +146,84 @@ def export_to_apple_notes_individual(videos: List[dict]) -> None:
         _apple_notes_create(title, body)
 
     print(f"\nCreated {len(videos)} Apple Note(s).")
+
+
+# ---------------------------------------------------------------------------
+# Apple Notes — persistent saved-items catalog note
+#
+# Unlike export_to_apple_notes_*, which always create a brand-new note,
+# sync_catalog_to_apple_notes finds-or-updates a single note by a fixed
+# title, so re-running process_export.py refreshes that same note in
+# place instead of piling up a new note on every run.
+# ---------------------------------------------------------------------------
+
+def _escape_applescript(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _build_catalog_notes_body(rows: List[dict], group_by_category) -> str:
+    """Render the catalog as simple HTML that Apple Notes' rich-text body accepts."""
+    groups = group_by_category(rows)
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    parts = [
+        "<div><b>Instagram Saved Items Catalog</b></div>",
+        f"<div>{len(rows)} items across {len(groups)} categories &middot; updated {now}</div>",
+        "<div><br/></div>",
+    ]
+    for category, items in groups.items():
+        parts.append(f"<div><b>{html.escape(category)} ({len(items)})</b></div>")
+        for item in sorted(items, key=lambda r: r.get("saved_at") or "", reverse=True):
+            title = html.escape(item.get("title") or (item.get("caption", "")[:60]) or "(untitled)")
+            summary = html.escape(item.get("summary") or "")
+            url = html.escape(item.get("url", ""))
+            owner = item.get("owner_username") or ""
+            saved_at = item.get("saved_at") or ""
+            meta = " &middot; ".join(x for x in [f"@{owner}" if owner else "", saved_at] if x)
+
+            line = f'<div>&bull; <a href="{url}">{title}</a>'
+            if meta:
+                line += f" &mdash; <i>{html.escape(meta)}</i>"
+            line += "</div>"
+            if summary:
+                line += f'<div style="margin-left:16px;">{summary}</div>'
+            parts.append(line)
+        parts.append("<div><br/></div>")
+
+    return "".join(parts)
+
+
+def sync_catalog_to_apple_notes(rows: List[dict], group_by_category, title: str, account: str = "iCloud") -> None:
+    """
+    Create-or-update a single persistent Apple Note containing the full
+    saved-items catalog. Safe to call on every process_export.py run —
+    it always refreshes the same note (matched by exact title) instead
+    of creating a new one.
+    """
+    body_html = _build_catalog_notes_body(rows, group_by_category)
+    safe_title = _escape_applescript(title)
+    safe_body = _escape_applescript(body_html)
+
+    script = (
+        'tell application "Notes"\n'
+        f'    tell account "{account}"\n'
+        f'        set matchingNotes to notes whose name is "{safe_title}"\n'
+        "        if (count of matchingNotes) > 0 then\n"
+        f'            set body of item 1 of matchingNotes to "{safe_body}"\n'
+        "        else\n"
+        f'            make new note with properties {{name:"{safe_title}", body:"{safe_body}"}}\n'
+        "        end if\n"
+        "    end tell\n"
+        "end tell\n"
+    )
+
+    # Write to a temp .applescript file rather than passing via `-e`, since
+    # the catalog body can be tens of KB and this is more robust/debuggable.
+    with tempfile.NamedTemporaryFile("w", suffix=".applescript", delete=False, encoding="utf-8") as f:
+        f.write(script)
+        script_path = f.name
+
+    try:
+        subprocess.run(["osascript", script_path], check=True, capture_output=True, text=True)
+    finally:
+        Path(script_path).unlink(missing_ok=True)
